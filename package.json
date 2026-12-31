@@ -13,7 +13,8 @@
     "logs": ".venv/bin/pebble logs",
     "screenshot": ".venv/bin/pebble screenshot",
     "preview": "python3 -m http.server 8080 --directory web",
-    "emu": "npm run build && .venv/bin/pebble install --emulator basalt"
+    "emu": "npm run build && .venv/bin/pebble install --emulator basalt",
+    "release": "bash scripts/release.sh"
   },
   "pebble": {
     "displayName": "Prayer Path",
