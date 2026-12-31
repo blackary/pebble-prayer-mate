@@ -72,11 +72,19 @@ adb push build/pebble\ watch\ projects.pbw /sdcard/
 
 ### Web Preview (for testing without a Pebble)
 
+The same import/configuration UI is available as a standalone web page:
+
+**Live on GitHub Pages:** [https://blackary.com/pebble-prayer-mate/](https://blackary.com/pebble-prayer-mate/)
+
+Or run it locally:
+
 ```bash
 npm run preview
 ```
 
-Then open http://localhost:8080 in your browser. This gives you the same import/configuration screen without needing a watch.
+Then open http://localhost:8080 in your browser.
+
+This gives you the same import/configuration screen without needing a watch. You can upload a PrayerMate JSON export, tweak settings, and download the resulting selection — all client-side, nothing leaves your browser.
 
 ## Project Structure
 
@@ -124,4 +132,4 @@ All tests run in Node.js — no watch or SDK needed.
 
 ## License
 
-Private — personal project.
+Personal project.
