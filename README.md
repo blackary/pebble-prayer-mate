@@ -52,7 +52,7 @@ The built app is at `build/prayer-path.pbw` (after renaming, or `build/pebble wa
 
 **Via the pebble tool (developer):**
 ```bash
-npm run install
+npm run deploy
 ```
 
 **Via Android (ADB):**
