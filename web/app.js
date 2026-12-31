@@ -43,8 +43,8 @@
     try {
       var raw = JSON.parse(value.replace(/^\uFEFF/, ''));
       var imported = C.normalize(raw);
-      // Keep the bridge URL comfortably below mobile WebView limits.
-      if (encodeURIComponent(JSON.stringify(imported)).length > 180000) throw new Error('This export is too large for the phone import bridge. Export fewer lists (about 180 KB encoded maximum).');
+      // Keep the bridge URL comfortably below mobile WebView limits (only applies on the phone).
+      if (embedded && encodeURIComponent(JSON.stringify(imported)).length > 220000) throw new Error('This export is too large for the phone import bridge. Export fewer lists from PrayerMate, or use the web preview at https://blackary.com/pebble-prayer-mate/ to create a smaller selection and download it as JSON.');
       library = imported; settings = {}; manual = {}; el('mode').value = 'rotation';
       C.daily(library, settings, new Date()).forEach(function (c) { manual[c.id] = true; });
       render(); message('Imported ' + library.count + ' active prayer cards. Review and save below.');
@@ -68,7 +68,7 @@
   el('save').onclick = function () {
     if (!embedded) { el('preview-note').classList.remove('hidden'); message('Preview only. Download your selection below, then import it in the Pebble app.'); return; }
     var payload = encodeURIComponent(JSON.stringify({library: library, settings: currentSettings()}));
-    if (payload.length > 180000) { message('The selection is too large. Import fewer lists.', true); return; }
+    if (payload.length > 220000) { message('The selection is too large for the phone bridge. Use the web preview to download a smaller selection.', true); return; }
     window.location.href = 'pebblejs://close#' + payload;
   };
   el('download').onclick = function () {
