@@ -55,7 +55,7 @@
         subjects.push({id: String(subject.syncID || ci + ':' + si), title: text(subject.name) || 'Prayer', cards: cards});
         count += cards.length;
       });
-      if (subjects.length) groups.push({id: String(cat.syncID || 'category:' + ci), name: text(cat.name) || 'Prayers', perDay: Math.max(1, Math.min(subjects.length, Number(cat.itemsPerSession) || 1)), subjects: subjects});
+      if (subjects.length) groups.push({id: String(cat.syncID || 'category:' + ci), name: text(cat.name) || 'Prayers', perDay: (function(){var limit=cat.manualSessionLimit;if(limit===undefined||limit===null)limit=cat.itemsPerSession;if(limit===undefined||limit===null)limit=1;if(Number(limit)<0)return subjects.length;return Math.max(1,Math.min(subjects.length,Math.floor(Number(limit))||1));})(), subjects: subjects});
     });
     if (!count) throw new Error('No active text cards found. Export a list containing written prayer points.');
     warnings.push('Photos, PDFs, feeds, and PrayerMate scheduling rules are not imported. Review your selection below.');
@@ -87,7 +87,9 @@
       quota = Math.max(0, Math.min(g.subjects.length, isFinite(quota) ? Math.floor(quota) : g.perDay));
       for (var n = 0; n < quota; n++) {
         var si = (day * Math.max(1, quota) + n) % g.subjects.length, s = g.subjects[si];
-        s.cards.forEach(function (c, ci) { out.push({id: gi + ':' + si + ':' + ci, title: s.title, category: g.name, text: c.text}); });
+        var ci = day % s.cards.length;
+        var c = s.cards[ci];
+        out.push({id: gi + ':' + si + ':' + ci, title: s.title, category: g.name, text: c.text});
       }
     });
     return out;
