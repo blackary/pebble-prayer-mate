@@ -1,0 +1,46 @@
+{
+  "name": "prayer-path",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PrayerMate JSON prayer cards on Pebble",
+  "author": "",
+  "scripts": {
+    "generate": "node scripts/embed-config.js",
+    "test": "node --test tests/*.test.js",
+    "build": "npm run generate && pebble build",
+    "preview": "python3 -m http.server 8080 --directory web"
+  },
+  "pebble": {
+    "displayName": "Prayer Path",
+    "uuid": "b37af601-117c-4dc5-9855-05cbb74389ec",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "aplite",
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery",
+      "flint",
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "capabilities": [
+      "configurable"
+    ],
+    "messageKeys": [
+      "COMMAND",
+      "TOKEN",
+      "TITLE",
+      "BODY",
+      "STATUS",
+      "FOOTER"
+    ],
+    "resources": {
+      "media": []
+    },
+    "usesPermissions": []
+  }
+}

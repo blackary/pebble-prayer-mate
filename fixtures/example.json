@@ -1,0 +1,12 @@
+{
+  "PrayerMateVersion": "example",
+  "Categories": [
+    {"name":"Family & friends","itemsPerSession":1,"subjects":[
+      {"name":"My family","cards":[{"text":"Give us patience with one another. Help us make time to listen, share meals, and notice when someone needs support."}]},
+      {"name":"A friend in need","cards":[{"text":"Please bring comfort, practical help, and good company to my friend today."}]}
+    ]},
+    {"name":"Community","itemsPerSession":1,"subjects":[
+      {"name":"Our neighbourhood","cards":[{"text":"Help us welcome new neighbours and care for people who feel alone."}]}
+    ]}
+  ]
+}
