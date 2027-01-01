@@ -124,7 +124,7 @@ All tests run in Node.js — no watch or SDK needed.
 
 2. **Import & Normalize** — The config page parses the JSON, filters out archived/hidden items, and presents your library for review.
 
-3. **Daily Session** — Based on your mode and settings, a daily list of prayers is generated. The rotation mode cycles through subjects so you don't get overwhelmed.
+3. **Daily Session** — Based on your mode and settings, a daily list of prayers is generated. The rotation mode cycles through subjects and shows one card per selected subject, advancing that subject’s card on each visit.
 
 4. **Watch Experience** — The Pebble C app displays one prayer at a time with scrollable text. The phone companion manages the session state and paginates long prayers to fit the 900-byte message limit.
 

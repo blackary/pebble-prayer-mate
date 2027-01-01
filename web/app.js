@@ -18,7 +18,7 @@
     el('library').classList.remove('hidden'); el('library-title').textContent = library.count + ' prayers, ready for your wrist';
     el('warnings').textContent = (library.warnings || []).join(' ');
     var mode = el('mode').value;
-    el('mode-help').textContent = mode === 'manual' ? 'Choose the cards in your PrayerMate session today. Tomorrow, the daily rotation resumes. Saving starts a new session.' : mode === 'all' ? 'Read every imported card each day. Saving starts a new session.' : 'Choose subjects per list, per day. All cards belonging to each chosen subject appear together. This rotation is independent of PrayerMate’s scheduler.';
+    el('mode-help').textContent = mode === 'manual' ? 'Choose the cards in your PrayerMate session today. Tomorrow, the daily rotation resumes. Saving starts a new session.' : mode === 'all' ? 'Read every imported card each day. Saving starts a new session.' : 'Choose subjects per list, per day. One card from each chosen subject appears, cycling through its cards on successive visits. This rotation is independent of PrayerMate’s scheduler.';
     var parent = el('groups'); parent.textContent = '';
     library.groups.forEach(function (g, gi) {
       var group = document.createElement('div'); group.className = 'group';

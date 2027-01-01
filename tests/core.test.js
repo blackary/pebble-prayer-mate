@@ -45,3 +45,42 @@ test('long cards advance page before prayer, and go backwards through pages', ()
   C.move(s,1,C.token(s)); C.move(s,1,C.token(s)); assert.equal(s.index,1);
   C.move(s,2,C.token(s)); assert.equal(s.index,0); assert.equal(s.page,2);
 });
+test('rotation visits every card without skipping when subject and card cycles share factors', () => {
+  const lib = C.normalize({Categories:[{manualSessionLimit:2,subjects:
+    Array.from({length:4}, (_, si) => ({name:'Subject '+si,cards:
+      Array.from({length:2}, (_, ci) => ({text:'Card '+si+':'+ci}))}))
+  }]});
+  const seen = new Set();
+  for (let offset = 0; offset < 4; offset++) {
+    const date = new Date(2027, 0, 1+offset, 12);
+    const cards = C.daily(lib,{},date);
+    assert.equal(cards.length,2);
+    assert.equal(new Set(cards.map(c=>c.title)).size,2);
+    assert.deepEqual(cards,C.daily(lib,{},new Date(2027,0,1+offset,23)));
+    cards.forEach(c=>seen.add(c.id));
+  }
+  assert.equal(seen.size,8);
+});
+test('each subject cycles independently for every supported quota, including all subjects', () => {
+  for (let subjects = 1; subjects <= 8; subjects++) {
+    const lib = C.normalize({Categories:[{manualSessionLimit:-1,subjects:
+      Array.from({length:subjects}, (_, si) => ({name:'Subject '+si,cards:
+        Array.from({length:si%4+1}, (_, ci) => ({text:'Card '+si+':'+ci}))}))
+    }]});
+    assert.equal(C.daily(lib,{},date).length,subjects);
+    for (let quota=1; quota<=subjects; quota++) {
+      const previous={};
+      for (let offset=0; offset<subjects*5; offset++) {
+        const cards=C.daily(lib,{quotas:{0:quota}},new Date(2027,0,1+offset,12));
+        assert.equal(cards.length,quota);
+        assert.equal(new Set(cards.map(c=>c.title)).size,quota);
+        cards.forEach(c=>{
+          const [,si,ci]=c.id.split(':').map(Number);
+          if (previous[si]!==undefined) assert.equal(ci,(previous[si]+1)%lib.groups[0].subjects[si].cards.length);
+          previous[si]=ci;
+        });
+      }
+      assert.equal(Object.keys(previous).length,subjects);
+    }
+  }
+});
