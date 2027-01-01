@@ -86,8 +86,10 @@
       var quota = settings.quotas && settings.quotas[gi] !== undefined ? Number(settings.quotas[gi]) : g.perDay;
       quota = Math.max(0, Math.min(g.subjects.length, isFinite(quota) ? Math.floor(quota) : g.perDay));
       for (var n = 0; n < quota; n++) {
-        var si = (day * Math.max(1, quota) + n) % g.subjects.length, s = g.subjects[si];
-        var ci = day % s.cards.length;
+        var slot = day * quota + n;
+        var si = slot % g.subjects.length, s = g.subjects[si];
+        // Each complete circuit selects every subject once; advance its card on each visit.
+        var ci = Math.floor(slot / g.subjects.length) % s.cards.length;
         var c = s.cards[ci];
         out.push({id: gi + ':' + si + ':' + ci, title: s.title, category: g.name, text: c.text});
       }
