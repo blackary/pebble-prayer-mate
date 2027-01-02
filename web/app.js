@@ -18,7 +18,7 @@
     el('library').classList.remove('hidden'); el('library-title').textContent = library.count + ' prayers, ready for your wrist';
     el('warnings').textContent = (library.warnings || []).join(' ');
     var mode = el('mode').value;
-    el('mode-help').textContent = mode === 'manual' ? 'Choose the cards in your PrayerMate session today. Tomorrow, the daily rotation resumes. Saving starts a new session.' : mode === 'all' ? 'Read every imported card each day. Saving starts a new session.' : 'Choose subjects per list, per day. One card from each chosen subject appears, cycling through its cards on successive visits. This rotation is independent of PrayerMate’s scheduler.';
+    el('mode-help').textContent = mode === 'manual' ? 'Choose the cards in your PrayerMate session today. Tomorrow, the daily rotation resumes. Saving starts a new session.' : mode === 'all' ? 'Read every imported card each day. Saving starts a new session.' : 'Choose subjects per list, per day. Every active card from each chosen subject appears in order, before moving to the next subject. This rotation is independent of PrayerMate’s scheduler.';
     var parent = el('groups'); parent.textContent = '';
     library.groups.forEach(function (g, gi) {
       var group = document.createElement('div'); group.className = 'group';
@@ -73,7 +73,13 @@
   };
   el('download').onclick = function () {
     var cards = C.daily(library, currentSettings(), new Date());
-    var raw = {Categories: [{name: 'Selected prayers', itemsPerSession: cards.length, subjects: cards.map(function (c) { return {name: c.title, cards: [{text: c.text}]}; })}]};
+    var subjects = [], bySubject = {};
+    cards.forEach(function (c) {
+      var key = C.subjectKey(c);
+      if (!bySubject[key]) { bySubject[key] = {name: c.title, cards: []}; subjects.push(bySubject[key]); }
+      bySubject[key].cards.push({text: c.text});
+    });
+    var raw = {Categories: [{name: 'Selected prayers', itemsPerSession: subjects.length, subjects: subjects}]};
     var url = URL.createObjectURL(new Blob([JSON.stringify(raw, null, 2)], {type: 'application/json'}));
     var link = document.createElement('a'); link.href = url; link.download = 'prayers-' + C.dateKey(new Date()) + '.json'; link.click(); setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   };

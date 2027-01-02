@@ -88,18 +88,43 @@
       for (var n = 0; n < quota; n++) {
         var slot = day * quota + n;
         var si = slot % g.subjects.length, s = g.subjects[si];
-        // Each complete circuit selects every subject once; advance its card on each visit.
-        var ci = Math.floor(slot / g.subjects.length) % s.cards.length;
-        var c = s.cards[ci];
-        out.push({id: gi + ':' + si + ':' + ci, title: s.title, category: g.name, text: c.text});
+        // Quotas count subjects, not cards. Read each selected subject's entire set.
+        s.cards.forEach(function (c, ci) {
+          out.push({id: gi + ':' + si + ':' + ci, title: s.title, category: g.name, text: c.text});
+        });
       }
     });
     return out;
   }
   function makeSession(library, settings, date, revision) {
-    return {date: dateKey(date), revision: revision, cards: daily(library, settings, date), index: 0, page: 0};
+    return {version: 2, date: dateKey(date), revision: revision, cards: daily(library, settings, date), index: 0, page: 0};
   }
-  function token(s) { return s.date + '/' + s.revision + '/' + s.index + '/' + s.page; }
+  function upgradeSession(old, library, settings, date) {
+    var fresh = makeSession(library, settings, date, old.revision), byId = {}, done = [], remaining = [];
+    fresh.cards.forEach(function (c) { byId[c.id] = c; });
+    // Preserve completed cards, not whole subjects: old sessions contained only one
+    // card from each selected subject, and the missing cards still need to be read.
+    old.cards.slice(0, old.index).forEach(function (c) {
+      if (byId[c.id]) { done.push(byId[c.id]); delete byId[c.id]; }
+    });
+    var current = old.cards[old.index];
+    if (current && byId[current.id]) {
+      remaining.push(byId[current.id]); delete byId[current.id];
+      fresh.page = Math.min(old.page || 0, pages(current.text).length - 1);
+    }
+    fresh.cards.forEach(function (c) { if (byId[c.id]) remaining.push(c); });
+    fresh.cards = done.concat(remaining); fresh.index = done.length;
+    return fresh;
+  }
+  function subjectKey(c) { return c.id.split(':').slice(0, 2).join(':'); }
+  function cardPosition(s) {
+    var key = subjectKey(s.cards[s.index]), number = 0, total = 0;
+    s.cards.forEach(function (c, i) {
+      if (subjectKey(c) === key) { total++; if (i <= s.index) number++; }
+    });
+    return {number: number, total: total};
+  }
+  function token(s) { return 'v' + (s.version || 1) + '/' + s.date + '/' + s.revision + '/' + s.index + '/' + s.page; }
   function move(s, command, expected) {
     if (expected !== token(s)) return false;
     if (command === 1 && s.index < s.cards.length) {
@@ -111,5 +136,5 @@
     }
     return true;
   }
-  return {normalize: normalize, dateKey: dateKey, pages: pages, cut: cut, bytes: bytes, list: list, daily: daily, makeSession: makeSession, token: token, move: move};
+  return {normalize: normalize, dateKey: dateKey, pages: pages, cut: cut, bytes: bytes, list: list, daily: daily, makeSession: makeSession, upgradeSession: upgradeSession, cardPosition: cardPosition, subjectKey: subjectKey, token: token, move: move};
 }));
