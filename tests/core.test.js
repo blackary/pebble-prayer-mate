@@ -122,3 +122,77 @@ test('upgrades legacy sessions without marking a partially read subject complete
   assert.equal(C.move(s,1,C.token(old)),false);
   C.move(s,1,C.token(s)); assert.equal(s.index,2);
 });
+test('actual export fields: display-order slots, two rotating stacks, permanent cards and archived cards', () => {
+  const raw={Categories:[{name:'Later category',ordering:20,subjects:[{name:'Other',ordering:0,cards:[{text:'Other card',ordering:0,stackGroup:'single'}]}]},
+    {name:'Family',ordering:10,manualSessionLimit:-1,subjects:[
+      {name:'Later subject',ordering:2,cards:[{text:'Later',ordering:0,stackGroup:'unique'}]},
+      {name:'Children',ordering:1,cards:[
+        {text:'Verse B',ordering:20,stackGroup:'scripture',stackOrder:2},
+        {text:'Persistent after',ordering:30,stackGroup:'permanent-after',stackOrder:1},
+        {text:'Verse A',ordering:20,stackGroup:'scripture',stackOrder:1},
+        {text:'Persistent before',ordering:10,stackGroup:'permanent-before',stackOrder:1},
+        {text:'Prayer Y',ordering:40,stackGroup:'second-stack',stackOrder:2},
+        {text:'Prayer X',ordering:40,stackGroup:'second-stack',stackOrder:1},
+        {text:'Archived verse',ordering:20,stackGroup:'scripture',stackOrder:0,archived:true},
+        {text:'No stack id',ordering:50,stackGroup:''}
+      ]}
+    ]}
+  ]};
+  const lib=C.normalize(raw,date);
+  assert.equal(lib.version,2);assert.equal(lib.stacks,2);
+  assert.deepEqual(lib.groups.map(g=>g.name),['Family','Later category']);
+  assert.deepEqual(lib.groups[0].subjects.map(s=>s.title),['Children','Later subject']);
+  const get=(d,settings={})=>C.daily(lib,settings,d).filter(c=>c.title==='Children').map(c=>c.text);
+  assert.deepEqual(get(date),['Persistent before','Verse A','Persistent after','Prayer X','No stack id']);
+  assert.deepEqual(get(new Date(2027,0,1)),['Persistent before','Verse B','Persistent after','Prayer Y','No stack id']);
+  assert.deepEqual(get(new Date(2027,0,2),{mode:'all'}),get(date));
+  assert.deepEqual(get(new Date(2027,0,1,23)),get(new Date(2027,0,1,0)));
+  assert.deepEqual(C.daily(lib,{},date).map(c=>c.category).filter((x,i,a)=>i===0||x!==a[i-1]),['Family','Later category']);
+});
+test('today’s recorded scripture is shown today and next rotating card follows tomorrow',()=>{
+  const raw={Categories:[{subjects:[{name:'Children',cards:[
+    {text:'Verse 1',stackOrder:1,stackGroup:'scripture',lastPrayed:'2026-12-29T10:00:00',seenCount:5},
+    {text:'Verse 2',stackOrder:2,stackGroup:'scripture',lastPrayed:'2026-12-31T08:00:00',seenCount:5},
+    {text:'Verse 3',stackOrder:3,stackGroup:'scripture',lastPrayed:'2026-12-31T12:00:00',seenCount:0},
+    {text:'Typed request',stackGroup:'unique'}
+  ]}]}]};
+  const lib=C.normalize(raw,date), get=(library,d)=>C.daily(library,{},d).map(c=>c.text);
+  assert.deepEqual(get(lib,date),['Verse 2','Typed request']);
+  assert.deepEqual(get(lib,new Date(2027,0,1)),['Verse 3','Typed request']);
+  assert.deepEqual(get(lib,new Date(2027,0,2)),['Verse 1','Typed request']);
+  const importedAfter=C.normalize(raw,new Date(2027,0,1));
+  assert.deepEqual(get(importedAfter,new Date(2027,0,1)),['Verse 3','Typed request']);
+});
+test('rotating stacks advance on each selected subject visit, including shared factors',()=>{
+  const raw={Categories:[{manualSessionLimit:2,subjects:Array.from({length:4},(_,si)=>({name:'Subject '+si,cards:[
+    {text:'Verse 1',stackGroup:'stack',stackOrder:1},
+    {text:'Verse 2',stackGroup:'stack',stackOrder:2},
+    {text:'Typed '+si,stackGroup:'permanent'}
+  ]}))}]};
+  const lib=C.normalize(raw,date), seen={};
+  for(let day=0;day<8;day++){
+    const selected=C.groupSubjects(C.daily(lib,{},new Date(2026,11,31+day,12)));
+    assert.equal(selected.length,2);
+    for(const s of selected){
+      assert.equal(s.cards.length,2);
+      assert.match(s.cards[1].text,/Typed/);
+      if(seen[s.id]) assert.notEqual(s.cards[0].text,seen[s.id]);
+      seen[s.id]=s.cards[0].text;
+    }
+    assert.deepEqual(selected.map(s=>s.title),selected.map(s=>s.title).slice().sort());
+  }
+  assert.equal(Object.keys(seen).length,4);
+});
+test('manual selection may explicitly choose a stack variant without altering the rotation',()=>{
+  const lib=C.normalize({Categories:[{subjects:[{cards:[
+    {text:'A',stackGroup:'s',stackOrder:1},{text:'B',stackGroup:'s',stackOrder:2},{text:'Always',stackGroup:'p'}
+  ]}]}]},date);
+  const manual={manualDate:C.dateKey(date),selected:['0:0:1','0:0:2']};
+  assert.deepEqual(C.daily(lib,manual,date).map(c=>c.text),['B','Always']);
+  assert.deepEqual(C.daily(lib,{},date).map(c=>c.text),['A','Always']);
+});
+test('explicit zero subject quota in an export remains zero',()=>{
+  const lib=C.normalize({Categories:[{manualSessionLimit:0,subjects:[{cards:[{text:'Not scheduled'}]}]}]},date);
+  assert.equal(lib.groups[0].perDay,0);assert.equal(C.daily(lib,{},date).length,0);
+  assert.equal(C.daily(lib,{mode:'all'},date).length,1);
+});
