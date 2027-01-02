@@ -9,7 +9,7 @@ function session() {
   if (!state.library) return null;
   if (!state.session || state.session.date !== Core.dateKey(now) || state.session.revision !== state.revision) {
     state.session = Core.makeSession(state.library, state.settings, now, state.revision); save();
-  } else if (state.session.version !== 3) {
+  } else if (state.session.version !== 4) {
     state.session = Core.upgradeSession(state.session, state.library, state.settings, now); save();
   }
   return state.session;
@@ -54,7 +54,7 @@ Pebble.addEventListener('webviewclosed', function (event) {
   try {
     var next = JSON.parse(decodeURIComponent(event.response));
     if (next.clear) { state = {}; save(); send(); return; }
-    if (!next.library || next.library.version !== 1 || !Array.isArray(next.library.groups)) return;
+    if (!next.library || (next.library.version !== 1 && next.library.version !== 2) || !Array.isArray(next.library.groups)) return;
     // Save atomically: a storage quota error leaves the previously stored library intact.
     var replacement = {library: next.library, settings: next.settings || {}, revision: Date.now()};
     localStorage.setItem(STORE, JSON.stringify(replacement)); state = replacement; send();

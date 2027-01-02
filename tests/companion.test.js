@@ -79,5 +79,27 @@ test('upgrades old saved rotation session and ignores cached pre-upgrade token',
   const first=p.messages.at(-1);assert.equal(first.TITLE,'Children');assert.match(first.BODY,/First child/);assert.match(first.BODY,/Second child/);
   p.events.appmessage({payload:{COMMAND:1,TOKEN:C.token(old)}});assert.equal(p.messages.at(-1).TOKEN,first.TOKEN);
   assert.equal(advance(p).TITLE,'A moment of peace');
-  assert.equal(JSON.parse(p.store['prayer-path-v1']).session.version,3);
+  assert.equal(JSON.parse(p.store['prayer-path-v1']).session.version,4);
+});
+test('phone sends only the scheduled scripture plus permanent text in one scrollable subject',()=>{
+  const today=new Date(), library=C.normalize({Categories:[{subjects:[{name:'Children',cards:[
+    {text:'Always after',ordering:2,stackGroup:'fixed',stackOrder:1},
+    {text:'Verse B',ordering:1,stackGroup:'verses',stackOrder:2},
+    {text:'Verse A',ordering:1,stackGroup:'verses',stackOrder:1}
+  ]}]}]},today);
+  const p=phone();
+  p.events.webviewclosed({response:encodeURIComponent(JSON.stringify({library,settings:{mode:'rotation'}}))});
+  const first=p.messages.at(-1);
+  assert.equal(first.TITLE,'Children');assert.equal(first.BODY,'Verse A\n\n-----\n\nAlways after');
+  assert.equal(first.PAGE_FLAGS,0); assert.equal(advance(p).TITLE,'A moment of peace');
+});
+test('updating from v1.0.5 preserves current page and warns in settings that metadata was discarded',()=>{
+  const now=new Date(), library={...multi,version:1}; delete library.importDay;
+  const old=C.makeSession(library,{mode:'all'},now,333); old.version=3; old.page=1;
+  const p=phone({'prayer-path-v1':JSON.stringify({library,settings:{mode:'all'},revision:333,session:old})});
+  p.events.ready();
+  assert.match(p.messages.at(-1).STATUS,/Page 2\/3/);
+  assert.equal(JSON.parse(p.store['prayer-path-v1']).session.page,1);
+  p.events.showConfiguration();const html=decodeURIComponent(p.urls[0].split(',').slice(1).join(','));
+  assert.match(html,/Reimport your original PrayerMate JSON/);
 });

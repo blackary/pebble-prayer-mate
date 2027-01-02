@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var C = window.PrayerCore, seed = window.INITIAL_STATE, library = seed && seed.library, settings = seed && seed.settings || {}, manual = {}, embedded = !!seed;
+  var C = window.PrayerCore, seed = window.INITIAL_STATE, library = seed && seed.library, settings = seed && seed.settings || {}, manual = {}, selectionRows = [], embedded = !!seed;
   function el(id) { return document.getElementById(id); }
   function message(s, error) { el('message').textContent = s; el('message').className = error ? 'error' : ''; }
   function selection() { return Object.keys(manual).filter(function (id) { return manual[id]; }); }
@@ -13,13 +13,15 @@
     var cards = C.daily(library, currentSettings(), new Date()), n = cards.length, subjects = C.groupSubjects(cards).length;
     el('count').textContent = subjects + ' subject' + (subjects === 1 ? '' : 's') + ' · ' + n + ' card' + (n === 1 ? '' : 's') + ' for today';
     el('save').disabled = n === 0;
+    var selected = {}; cards.forEach(function (card) { selected[card.id] = true; });
+    selectionRows.forEach(function (entry) { entry.badge.textContent = selected[entry.id] ? ' · Today' : ''; });
   }
   function render() {
     el('library').classList.remove('hidden'); el('library-title').textContent = library.count + ' prayers, ready for your wrist';
-    el('warnings').textContent = (library.warnings || []).join(' ');
+    el('warnings').textContent = (library.version < 2 ? 'Reimport your original PrayerMate JSON to restore rotating stack information. Your older imported library did not retain it. ' : '') + (library.warnings || []).join(' ');
     var mode = el('mode').value;
-    el('mode-help').textContent = mode === 'manual' ? 'Choose the cards in your PrayerMate session today. Tomorrow, the daily rotation resumes. Saving starts a new session.' : mode === 'all' ? 'Read every imported card each day. Saving starts a new session.' : 'Choose subjects per list, per day. All active cards of each chosen subject appear together in one scrollable view. SELECT advances to the next subject. This rotation is independent of PrayerMate’s scheduler.';
-    var parent = el('groups'); parent.textContent = '';
+    el('mode-help').textContent = mode === 'manual' ? 'Choose the cards in your PrayerMate session today. Tomorrow, the daily rotation resumes. Saving starts a new session.' : mode === 'all' ? 'Read every subject each day, with every permanent card and one card from each rotating stack. Saving starts a new session.' : 'Choose subjects per list, per day. All permanent cards and one card from each rotating stack appear together in their original order. The stack advances on each scheduled visit. SELECT advances to the next subject. Subject scheduling is independent of PrayerMate.';
+    var parent = el('groups'); parent.textContent = ''; selectionRows = [];
     library.groups.forEach(function (g, gi) {
       var group = document.createElement('div'); group.className = 'group';
       var heading = document.createElement('h3'); heading.textContent = g.name; group.appendChild(heading);
@@ -33,7 +35,8 @@
       g.subjects.forEach(function (s, si) { s.cards.forEach(function (card, ci) {
         var id = gi + ':' + si + ':' + ci, row = document.createElement('label'); row.className = 'prayer';
         if (mode === 'manual') { var check = document.createElement('input'); check.type = 'checkbox'; check.checked = !!manual[id]; check.onchange = function () { manual[id] = check.checked; count(); }; row.appendChild(check); }
-        var body = document.createElement('span'); body.textContent = s.title;
+        var body = document.createElement('span'); body.textContent = s.title + (card.stack !== undefined ? ' · rotating stack ' + (card.stack + 1) : '');
+        var badge = document.createElement('strong'); badge.className = 'today-badge'; body.appendChild(badge); selectionRows.push({id: id, badge: badge});
         var preview = document.createElement('small'); preview.textContent = card.text.slice(0, 160) + (card.text.length > 160 ? '…' : ''); body.appendChild(preview); row.appendChild(body); group.appendChild(row);
       }); });
       parent.appendChild(group);
@@ -44,10 +47,10 @@
       var raw = JSON.parse(value.replace(/^\uFEFF/, ''));
       var imported = C.normalize(raw);
       // Keep the bridge URL comfortably below mobile WebView limits (only applies on the phone).
-      if (embedded && encodeURIComponent(JSON.stringify(imported)).length > 220000) throw new Error('This export is too large for the phone import bridge. Export fewer lists from PrayerMate, or use the web preview at https://blackary.com/pebble-prayer-mate/ to create a smaller selection and download it as JSON.');
+      if (embedded && encodeURIComponent(JSON.stringify(imported)).length > 220000) throw new Error('This export is too large for the phone import bridge. Export fewer lists from PrayerMate, or use the web preview at https://blackary.com/pebble-prayer-mate/ to download a snapshot of just today’s cards (which will not retain future stack rotation).');
       library = imported; settings = {}; manual = {}; el('mode').value = 'rotation';
       C.daily(library, settings, new Date()).forEach(function (c) { manual[c.id] = true; });
-      render(); message('Imported ' + library.count + ' active prayer cards. Review and save below.');
+      render(); message('Imported ' + library.count + ' active prayer cards and ' + library.stacks + ' rotating stacks. Review and save below.');
     } catch (error) { message(error instanceof SyntaxError ? 'This is not valid JSON. Choose the original .json export file.' : error.message, true); }
   }
   el('file').onchange = function () {
@@ -63,12 +66,12 @@
     reader.onerror = function () { message('Could not read that file. Try saving it to your phone first.', true); }; reader.readAsArrayBuffer(file);
   };
   el('parse').onclick = function () { importText(el('json').value); };
-  el('demo').onclick = function () { importText(JSON.stringify({Categories: [{name: 'Family & friends', subjects: [{name: 'My family', cards: [{text: 'Give us patience with one another. Help us make time to listen and notice when someone needs support.'}, {text: 'Help us encourage each other and grow in kindness.'}]}, {name: 'A friend in need', cards: [{text: 'Please bring comfort, practical help, and good company to my friend today.'}]}]}, {name: 'Community', subjects: [{name: 'Our neighbourhood', cards: [{text: 'Help us welcome new neighbours and care for people who feel alone.'}]}]}]})); };
+  el('demo').onclick = function () { importText(JSON.stringify({Categories: [{name: 'Family & friends', subjects: [{name: 'My family', cards: [{text: 'Give us patience with one another.', stackGroup: 'example-stack', stackOrder: 1}, {text: 'Give us wisdom in the choices we make.', stackGroup: 'example-stack', stackOrder: 2}, {text: 'Help us encourage each other and grow in kindness.', stackGroup: 'example-permanent'}]}, {name: 'A friend in need', cards: [{text: 'Please bring comfort, practical help, and good company to my friend today.'}]}]}, {name: 'Community', subjects: [{name: 'Our neighbourhood', cards: [{text: 'Help us welcome new neighbours and care for people who feel alone.'}]}]}]})); };
   el('mode').onchange = render;
   el('save').onclick = function () {
     if (!embedded) { el('preview-note').classList.remove('hidden'); message('Preview only. Download your selection below, then import it in the Pebble app.'); return; }
     var payload = encodeURIComponent(JSON.stringify({library: library, settings: currentSettings()}));
-    if (payload.length > 220000) { message('The selection is too large for the phone bridge. Use the web preview to download a smaller selection.', true); return; }
+    if (payload.length > 220000) { message('The selection is too large for the phone bridge. Export fewer lists from PrayerMate to retain full stack rotation.', true); return; }
     window.location.href = 'pebblejs://close#' + payload;
   };
   el('download').onclick = function () {
