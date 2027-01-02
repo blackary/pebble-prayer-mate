@@ -10,15 +10,15 @@
     return out;
   }
   function count() {
-    var n = C.daily(library, currentSettings(), new Date()).length;
-    el('count').textContent = n + ' prayer' + (n === 1 ? '' : 's') + ' for today';
+    var cards = C.daily(library, currentSettings(), new Date()), n = cards.length, subjects = C.groupSubjects(cards).length;
+    el('count').textContent = subjects + ' subject' + (subjects === 1 ? '' : 's') + ' · ' + n + ' card' + (n === 1 ? '' : 's') + ' for today';
     el('save').disabled = n === 0;
   }
   function render() {
     el('library').classList.remove('hidden'); el('library-title').textContent = library.count + ' prayers, ready for your wrist';
     el('warnings').textContent = (library.warnings || []).join(' ');
     var mode = el('mode').value;
-    el('mode-help').textContent = mode === 'manual' ? 'Choose the cards in your PrayerMate session today. Tomorrow, the daily rotation resumes. Saving starts a new session.' : mode === 'all' ? 'Read every imported card each day. Saving starts a new session.' : 'Choose subjects per list, per day. Every active card from each chosen subject appears in order, before moving to the next subject. This rotation is independent of PrayerMate’s scheduler.';
+    el('mode-help').textContent = mode === 'manual' ? 'Choose the cards in your PrayerMate session today. Tomorrow, the daily rotation resumes. Saving starts a new session.' : mode === 'all' ? 'Read every imported card each day. Saving starts a new session.' : 'Choose subjects per list, per day. All active cards of each chosen subject appear together in one scrollable view. SELECT advances to the next subject. This rotation is independent of PrayerMate’s scheduler.';
     var parent = el('groups'); parent.textContent = '';
     library.groups.forEach(function (g, gi) {
       var group = document.createElement('div'); group.className = 'group';
@@ -63,7 +63,7 @@
     reader.onerror = function () { message('Could not read that file. Try saving it to your phone first.', true); }; reader.readAsArrayBuffer(file);
   };
   el('parse').onclick = function () { importText(el('json').value); };
-  el('demo').onclick = function () { importText(JSON.stringify({Categories: [{name: 'Family & friends', subjects: [{name: 'My family', cards: [{text: 'Give us patience with one another. Help us make time to listen and notice when someone needs support.'}]}, {name: 'A friend in need', cards: [{text: 'Please bring comfort, practical help, and good company to my friend today.'}]}]}, {name: 'Community', subjects: [{name: 'Our neighbourhood', cards: [{text: 'Help us welcome new neighbours and care for people who feel alone.'}]}]}]})); };
+  el('demo').onclick = function () { importText(JSON.stringify({Categories: [{name: 'Family & friends', subjects: [{name: 'My family', cards: [{text: 'Give us patience with one another. Help us make time to listen and notice when someone needs support.'}, {text: 'Help us encourage each other and grow in kindness.'}]}, {name: 'A friend in need', cards: [{text: 'Please bring comfort, practical help, and good company to my friend today.'}]}]}, {name: 'Community', subjects: [{name: 'Our neighbourhood', cards: [{text: 'Help us welcome new neighbours and care for people who feel alone.'}]}]}]})); };
   el('mode').onchange = render;
   el('save').onclick = function () {
     if (!embedded) { el('preview-note').classList.remove('hidden'); message('Preview only. Download your selection below, then import it in the Pebble app.'); return; }

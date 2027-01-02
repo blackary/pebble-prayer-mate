@@ -38,12 +38,18 @@ test('retrying a next command cannot skip a card; previous works from completion
   C.move(s,1,C.token(s)); C.move(s,1,C.token(s)); assert.equal(s.index,3);
   C.move(s,2,C.token(s)); assert.equal(s.index,2);
 });
-test('long cards advance page before prayer, and go backwards through pages', () => {
-  const lib=C.normalize({Categories:[{subjects:[{name:'Long',cards:[{text:'x'.repeat(2200)}]}]}]});
-  const s=C.makeSession(lib,{},date,1);
-  C.move(s,1,C.token(s)); assert.equal(s.index,0); assert.equal(s.page,1);
-  C.move(s,1,C.token(s)); C.move(s,1,C.token(s)); assert.equal(s.index,1);
-  C.move(s,2,C.token(s)); assert.equal(s.index,0); assert.equal(s.page,2);
+test('long subject scrolls across message pages without moving subjects, and SELECT advances', () => {
+  const lib=C.normalize({Categories:[{manualSessionLimit:-1,subjects:[
+    {name:'Long',cards:[{text:'x'.repeat(2200)}]},
+    {name:'Next',cards:[{text:'another'}]}
+  ]}]});
+  const s=C.makeSession(lib,{mode:'all'},date,1);
+  C.move(s,3,C.token(s)); assert.equal(s.index,0); assert.equal(s.page,1);
+  C.move(s,3,C.token(s)); assert.equal(s.page,2);
+  C.move(s,3,C.token(s)); assert.equal(s.page,2);
+  C.move(s,4,C.token(s)); assert.equal(s.index,0); assert.equal(s.page,1);
+  C.move(s,1,C.token(s)); assert.equal(s.index,1); assert.equal(s.page,0);
+  C.move(s,2,C.token(s)); assert.equal(s.index,0); assert.equal(s.page,0);
 });
 test('rotate selects subjects, then includes every active card in its original order', () => {
   const lib = C.normalize({Categories:[{manualSessionLimit:2,subjects:
@@ -91,14 +97,28 @@ test('manual still selects just the individual cards; all mode includes all card
   assert.deepEqual(C.daily(lib,{manualDate:C.dateKey(date),selected:['0:0:1']},date).map(c=>c.text),['Second']);
   assert.deepEqual(C.daily(lib,{mode:'all'},date).map(c=>c.text),['First','Second','Third']);
 });
-test('upgrades completed legacy rotation sessions without losing missing cards', () => {
-  const lib=C.normalize({Categories:[{subjects:[{name:'Children',cards:[{text:'First'},{text:'Second'},{text:'Third'}]}]}]});
-  const old={date:C.dateKey(date),revision:1,cards:[C.list(lib)[1]],index:1,page:0};
-  const s=C.upgradeSession(old,lib,{},date);
+test('grouped session stacks selected cards with separators and preserves card order', () => {
+  const lib=C.normalize({Categories:[{manualSessionLimit:-1,subjects:[
+    {name:'Children',cards:[{text:'First'},{text:'Second'},{text:'Third'}]},
+    {name:'Children',cards:[{text:'Other subject'}]}
+  ]}]});
+  const session=C.makeSession(lib,{mode:'all'},date,1);
+  assert.equal(session.subjects.length,2);
+  assert.equal(C.subjectPages(session.subjects[0]).join(''),'First\n\n-----\n\nSecond\n\n-----\n\nThird');
+  assert.equal(C.subjectPages(session.subjects[1]).join(''),'Other subject');
+  const selection=C.makeSession(lib,{manualDate:C.dateKey(date),selected:['0:0:0','0:0:2']},date,1);
+  assert.deepEqual(selection.subjects[0].cards.map(c=>c.text),['First','Third']);
+});
+test('upgrades legacy sessions without marking a partially read subject complete', () => {
+  const lib=C.normalize({Categories:[{manualSessionLimit:-1,subjects:[
+    {name:'Done',cards:[{text:'Done card'}]},
+    {name:'Children',cards:[{text:'First'},{text:'Second'},{text:'Third'}]}
+  ]}]});
+  const old={version:2,date:C.dateKey(date),revision:1,cards:[C.list(lib)[0],C.list(lib)[2]],index:2,page:0};
+  const s=C.upgradeSession(old,lib,{mode:'all'},date);
   assert.equal(s.index,1);
-  assert.deepEqual(s.cards.map(c=>c.text),['Second','First','Third']);
-  assert.deepEqual(C.cardPosition(s),{number:2,total:3});
+  assert.deepEqual(s.subjects[s.index].cards.map(c=>c.text),['First','Second','Third']);
   assert.equal(C.move(s,1,old.date+'/1/1/0'),false);
-  C.move(s,1,C.token(s)); assert.equal(s.cards[s.index].text,'Third');
-  C.move(s,1,C.token(s)); assert.equal(s.index,3);
+  assert.equal(C.move(s,1,C.token(old)),false);
+  C.move(s,1,C.token(s)); assert.equal(s.index,2);
 });
