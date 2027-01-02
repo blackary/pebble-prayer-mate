@@ -6,7 +6,7 @@ Bring your [PrayerMate](https://www.prayermate.net/) prayer lists to your Pebble
 
 - **Import from PrayerMate** — Load your PrayerMate JSON export via the Pebble phone app's settings page
 - **Three daily modes**:
-  - **Rotate** subjects each day (configure how many per group)
+  - **Rotate** subjects each day (configure how many per group), reading all their cards
   - **All prayers** — every card, every day
   - **Handpick** today's list manually
 - **Read on your wrist** — Scroll through long prayer texts, advance to the next prayer, or go back
@@ -124,7 +124,7 @@ All tests run in Node.js — no watch or SDK needed.
 
 2. **Import & Normalize** — The config page parses the JSON, filters out archived/hidden items, and presents your library for review.
 
-3. **Daily Session** — Based on your mode and settings, a daily list of prayers is generated. The rotation mode cycles through subjects and shows one card per selected subject, advancing that subject’s card on each visit.
+3. **Daily Session** — Based on your mode and settings, a daily list of prayers is generated. The rotation mode cycles through subjects and includes every active card of each selected subject in order. The daily quota counts subjects, not cards. The watch shows your card position within multi-card subjects; SELECT moves through each card before the next subject. Upgrading an existing session retains completed cards and opens any previously omitted cards.
 
 4. **Watch Experience** — The Pebble C app displays one prayer at a time with scrollable text. The phone companion manages the session state and paginates long prayers to fit the 900-byte message limit.
 

@@ -9,6 +9,8 @@ function session() {
   if (!state.library) return null;
   if (!state.session || state.session.date !== Core.dateKey(now) || state.session.revision !== state.revision) {
     state.session = Core.makeSession(state.library, state.settings, now, state.revision); save();
+  } else if (state.session.version !== 2) {
+    state.session = Core.upgradeSession(state.session, state.library, state.settings, now); save();
   }
   return state.session;
 }
@@ -16,8 +18,9 @@ function display() {
   var s = session();
   if (!s) return {TOKEN: '', TITLE: 'Prayer Path', BODY: 'Open Prayer Path settings in the Pebble phone app to import your PrayerMate JSON export.', STATUS: 'Welcome', FOOTER: 'Hold SELECT: reconnect'};
   if (s.index >= s.cards.length) return {TOKEN: Core.token(s), TITLE: 'A moment of peace', BODY: s.cards.length ? 'Your daily list is complete.\n\nCome back tomorrow for your next list. Hold UP to revisit the last prayer.' : 'No prayers selected for today. Open settings on your phone to choose your list.', STATUS: s.cards.length + ' prayers complete', FOOTER: 'Hold UP: previous'};
-  var c = s.cards[s.index], p = Core.pages(c.text);
-  return {TOKEN: Core.token(s), TITLE: Core.cut(c.title, 100), BODY: p[s.page], STATUS: (s.index + 1) + '/' + s.cards.length + '  ' + Core.cut(c.category, 45), FOOTER: s.page + 1 < p.length ? 'SELECT: more (' + (s.page + 1) + '/' + p.length + ')' : 'SELECT: prayed / next'};
+  var c = s.cards[s.index], p = Core.pages(c.text), position = Core.cardPosition(s);
+  var next = s.cards[s.index + 1], sameSubject = next && Core.subjectKey(c) === Core.subjectKey(next);
+  return {TOKEN: Core.token(s), TITLE: Core.cut(c.title, 100), BODY: p[s.page], STATUS: (s.index + 1) + '/' + s.cards.length + '  ' + (position.total > 1 ? 'Card ' + position.number + '/' + position.total : Core.cut(c.category, 45)), FOOTER: s.page + 1 < p.length ? 'SELECT: more (' + (s.page + 1) + '/' + p.length + ')' : sameSubject ? 'SELECT: next card' : 'SELECT: prayed / next'};
 }
 function send() {
   if (sending) { pending = true; return; }

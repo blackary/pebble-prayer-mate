@@ -45,42 +45,60 @@ test('long cards advance page before prayer, and go backwards through pages', ()
   C.move(s,1,C.token(s)); C.move(s,1,C.token(s)); assert.equal(s.index,1);
   C.move(s,2,C.token(s)); assert.equal(s.index,0); assert.equal(s.page,2);
 });
-test('rotation visits every card without skipping when subject and card cycles share factors', () => {
+test('rotate selects subjects, then includes every active card in its original order', () => {
   const lib = C.normalize({Categories:[{manualSessionLimit:2,subjects:
     Array.from({length:4}, (_, si) => ({name:'Subject '+si,cards:
-      Array.from({length:2}, (_, ci) => ({text:'Card '+si+':'+ci}))}))
+      Array.from({length:3}, (_, ci) => ({text:'Card '+si+':'+ci,archived:ci===2}))}))
   }]});
   const seen = new Set();
   for (let offset = 0; offset < 4; offset++) {
     const date = new Date(2027, 0, 1+offset, 12);
     const cards = C.daily(lib,{},date);
-    assert.equal(cards.length,2);
+    assert.equal(cards.length,4);
     assert.equal(new Set(cards.map(c=>c.title)).size,2);
     assert.deepEqual(cards,C.daily(lib,{},new Date(2027,0,1+offset,23)));
+    for (let start=0; start<cards.length; start+=2) {
+      const subject = C.subjectKey(cards[start]);
+      assert.deepEqual(cards.slice(start,start+2).map(c=>c.id),[subject+':0',subject+':1']);
+    }
     cards.forEach(c=>seen.add(c.id));
   }
   assert.equal(seen.size,8);
 });
-test('each subject cycles independently for every supported quota, including all subjects', () => {
+test('every quota counts distinct subjects rather than cards, including all subjects', () => {
   for (let subjects = 1; subjects <= 8; subjects++) {
     const lib = C.normalize({Categories:[{manualSessionLimit:-1,subjects:
       Array.from({length:subjects}, (_, si) => ({name:'Subject '+si,cards:
         Array.from({length:si%4+1}, (_, ci) => ({text:'Card '+si+':'+ci}))}))
     }]});
-    assert.equal(C.daily(lib,{},date).length,subjects);
+    assert.equal(C.daily(lib,{},date).length,lib.count);
     for (let quota=1; quota<=subjects; quota++) {
-      const previous={};
-      for (let offset=0; offset<subjects*5; offset++) {
+      const seen=new Set();
+      for (let offset=0; offset<subjects*2; offset++) {
         const cards=C.daily(lib,{quotas:{0:quota}},new Date(2027,0,1+offset,12));
-        assert.equal(cards.length,quota);
-        assert.equal(new Set(cards.map(c=>c.title)).size,quota);
-        cards.forEach(c=>{
-          const [,si,ci]=c.id.split(':').map(Number);
-          if (previous[si]!==undefined) assert.equal(ci,(previous[si]+1)%lib.groups[0].subjects[si].cards.length);
-          previous[si]=ci;
-        });
+        const ids=[...new Set(cards.map(C.subjectKey))];
+        assert.equal(ids.length,quota);
+        const expected=ids.flatMap(key=>lib.groups[0].subjects[Number(key.split(':')[1])].cards.map((_,ci)=>key+':'+ci));
+        assert.deepEqual(cards.map(c=>c.id),expected);
+        ids.forEach(id=>seen.add(id));
       }
-      assert.equal(Object.keys(previous).length,subjects);
+      assert.equal(seen.size,subjects);
     }
   }
+});
+test('manual still selects just the individual cards; all mode includes all cards', () => {
+  const lib=C.normalize({Categories:[{subjects:[{name:'Children',cards:[{text:'First'},{text:'Second'},{text:'Third'}]}]}]});
+  assert.deepEqual(C.daily(lib,{manualDate:C.dateKey(date),selected:['0:0:1']},date).map(c=>c.text),['Second']);
+  assert.deepEqual(C.daily(lib,{mode:'all'},date).map(c=>c.text),['First','Second','Third']);
+});
+test('upgrades completed legacy rotation sessions without losing missing cards', () => {
+  const lib=C.normalize({Categories:[{subjects:[{name:'Children',cards:[{text:'First'},{text:'Second'},{text:'Third'}]}]}]});
+  const old={date:C.dateKey(date),revision:1,cards:[C.list(lib)[1]],index:1,page:0};
+  const s=C.upgradeSession(old,lib,{},date);
+  assert.equal(s.index,1);
+  assert.deepEqual(s.cards.map(c=>c.text),['Second','First','Third']);
+  assert.deepEqual(C.cardPosition(s),{number:2,total:3});
+  assert.equal(C.move(s,1,old.date+'/1/1/0'),false);
+  C.move(s,1,C.token(s)); assert.equal(s.cards[s.index].text,'Third');
+  C.move(s,1,C.token(s)); assert.equal(s.index,3);
 });
