@@ -4,15 +4,18 @@ static Window *window;
 static TextLayer *status_layer, *title_layer, *body_layer, *footer_layer;
 static ScrollLayer *scroll;
 static char title[104] = "Prayer Path";
-static char body[904] = "Open Prayer Path settings in the Pebble phone app to import your PrayerMate JSON export.\n\nUP / DOWN: scroll\nSELECT: next\nHold UP: previous\nHold SELECT: reconnect";
+static char body[904] = "Open Prayer Path settings in the Pebble phone app to import your PrayerMate JSON export.\n\nUP / DOWN: scroll\nSELECT: next subject\nHold UP: previous subject\nHold SELECT: reconnect";
 static char status[80] = "Welcome";
 static char footer[48] = "Hold SELECT: connect";
 static char token[80];
 static bool waiting;
+static int waiting_command;
+static uint8_t page_flags;
+enum { PAGE_MORE = 1, PAGE_EARLIER = 2 };
 static AppTimer *timeout;
 static int16_t content_height;
 
-enum { CACHE_VALID = 1, CACHE_TITLE = 2, CACHE_STATUS = 3, CACHE_FOOTER = 4, CACHE_TOKEN = 5, CACHE_BODY = 10 };
+enum { CACHE_VALID = 1, CACHE_TITLE = 2, CACHE_STATUS = 3, CACHE_FOOTER = 4, CACHE_TOKEN = 5, CACHE_PAGE_FLAGS = 6, CACHE_BODY = 10 };
 
 static void cache_write(void) {
   // The validity marker avoids displaying a partially saved page after a reset.
@@ -21,6 +24,7 @@ static void cache_write(void) {
   ok = (persist_write_string(CACHE_STATUS, status) > 0) && ok;
   ok = (persist_write_string(CACHE_FOOTER, footer) > 0) && ok;
   ok = (persist_write_string(CACHE_TOKEN, token) > 0) && ok;
+  ok = (persist_write_int(CACHE_PAGE_FLAGS, page_flags) > 0) && ok;
   for (int i = 0; i < 4; i++) {
     int offset = i * 240;
     int length = sizeof(body) - offset;
@@ -35,6 +39,7 @@ static void cache_read(void) {
   persist_read_string(CACHE_STATUS, status, sizeof(status));
   persist_read_string(CACHE_FOOTER, footer, sizeof(footer));
   persist_read_string(CACHE_TOKEN, token, sizeof(token));
+  page_flags = persist_exists(CACHE_PAGE_FLAGS) ? persist_read_int(CACHE_PAGE_FLAGS) : 0;
   for (int i = 0; i < 4; i++) {
     int offset = i * 240;
     int length = sizeof(body) - offset;
@@ -64,7 +69,7 @@ static void render(void) {
   scroll_layer_set_content_offset(scroll, GPoint(0, 0), false);
 }
 static void connection_error(void *context) {
-  timeout = NULL; waiting = false;
+  timeout = NULL; waiting = false; waiting_command = 0;
   text_layer_set_text(footer_layer, "Phone needed. Hold SELECT");
 }
 static void request(int command) {
@@ -75,7 +80,7 @@ static void request(int command) {
   dict_write_int32(iter, MESSAGE_KEY_COMMAND, command);
   dict_write_cstring(iter, MESSAGE_KEY_TOKEN, token);
   if (app_message_outbox_send() != APP_MSG_OK) { connection_error(NULL); return; }
-  waiting = true;
+  waiting = true; waiting_command = command;
   text_layer_set_text(footer_layer, "Connecting...");
   timeout = app_timer_register(6000, connection_error, NULL);
 }
@@ -84,6 +89,9 @@ static void scroll_by(int amount) {
   GRect bounds = layer_get_bounds(scroll_layer_get_layer(scroll));
   int minimum = bounds.size.h - content_height;
   if (minimum > 0) minimum = 0;
+  // Cross message-sized chunks only when the user scrolls past a boundary.
+  if (amount < 0 && offset.y <= minimum && (page_flags & PAGE_MORE)) { request(3); return; }
+  if (amount > 0 && offset.y >= 0 && (page_flags & PAGE_EARLIER)) { request(4); return; }
   int y = offset.y + amount;
   if (y < minimum) y = minimum;
   if (y > 0) y = 0;
@@ -115,13 +123,25 @@ static void inbox(DictionaryIterator *iter, void *context) {
     Tuple *t = dict_find(iter, keys[i]);
     if (!t || t->type != TUPLE_CSTRING || t->length < 1 || t->length > sizes[i] || ((const char *)t->value)[t->length - 1] != '\0') return;
   }
+  Tuple *flags = dict_find(iter, MESSAGE_KEY_PAGE_FLAGS);
+  if (!flags || (flags->type != TUPLE_UINT && flags->type != TUPLE_INT) || (flags->length != 1 && flags->length != 2 && flags->length != 4)) return;
+  // PebbleKit encodes numbers as integers; accept all supported integer sizes.
+  uint32_t next_flags = flags->length == 1 ? flags->value->uint8 : flags->length == 2 ? flags->value->uint16 : flags->value->uint32;
+  if (next_flags > 3) return;
+  bool back_to_bottom = waiting_command == 4 && strcmp(token, dict_find(iter, MESSAGE_KEY_TOKEN)->value->cstring) != 0;
+  page_flags = (uint8_t)next_flags;
   copy_tuple(iter, MESSAGE_KEY_TITLE, title, sizeof(title));
   copy_tuple(iter, MESSAGE_KEY_BODY, body, sizeof(body));
   copy_tuple(iter, MESSAGE_KEY_STATUS, status, sizeof(status));
   copy_tuple(iter, MESSAGE_KEY_FOOTER, footer, sizeof(footer));
   copy_tuple(iter, MESSAGE_KEY_TOKEN, token, sizeof(token));
   if (timeout) { app_timer_cancel(timeout); timeout = NULL; }
-  waiting = false; cache_write(); render();
+  waiting = false; waiting_command = 0; cache_write(); render();
+  if (back_to_bottom) {
+    GRect bounds = layer_get_bounds(scroll_layer_get_layer(scroll));
+    int y = bounds.size.h - content_height;
+    scroll_layer_set_content_offset(scroll, GPoint(0, y < 0 ? y : 0), false);
+  }
 }
 static void outbox_failed(DictionaryIterator *iter, AppMessageResult reason, void *context) {
   if (timeout) { app_timer_cancel(timeout); timeout = NULL; }

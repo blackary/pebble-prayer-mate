@@ -43,28 +43,41 @@ function advance(p,command=1) {
   p.events.appmessage({payload:{COMMAND:command,TOKEN:current.TOKEN}});
   return p.messages.at(-1);
 }
-test('watch receives each subject card, page before next card, and can go back',()=>{
+test('watch receives all cards stacked, scrolls long subjects, and SELECT advances by subject',()=>{
   const p=phone();importMulti(p);
   if (p.messages.at(-1).TITLE==='Other') advance(p);
-  const first=p.messages.at(-1);assert.equal(first.BODY,'First child');assert.match(first.STATUS,/Card 1\/3/);assert.equal(first.FOOTER,'SELECT: next card');
-  const second=advance(p);assert.equal(second.BODY,'Second child');assert.match(second.STATUS,/Card 2\/3/);
-  const third=advance(p);assert.match(third.STATUS,/Card 3\/3/);assert.match(third.FOOTER,/SELECT: more/);
-  const nextPage=advance(p);assert.match(nextPage.STATUS,/Card 3\/3/);assert.notEqual(nextPage.TOKEN,third.TOKEN);
-  assert.equal(advance(p,2).TOKEN,third.TOKEN);assert.equal(advance(p,2).BODY,'Second child');
+  const first=p.messages.at(-1);
+  assert.equal(first.TITLE,'Children');
+  assert.match(first.BODY,/First child/);assert.match(first.BODY,/Second child/);assert.match(first.BODY,/Long prayer/);
+  assert.match(first.STATUS,/Page 1\/3/);assert.equal(first.PAGE_FLAGS,1);assert.equal(first.FOOTER,'DOWN: more');
+  const second=advance(p,3);assert.equal(second.TITLE,'Children');assert.match(second.STATUS,/Page 2\/3/);assert.equal(second.PAGE_FLAGS,3);
+  // A retried scroll request must not accidentally skip a chunk.
+  p.events.appmessage({payload:{COMMAND:3,TOKEN:first.TOKEN}});
+  assert.equal(p.messages.at(-1).TOKEN,second.TOKEN);
+  const third=advance(p,3);assert.match(third.STATUS,/Page 3\/3/);assert.equal(third.PAGE_FLAGS,2);
+  assert.equal(third.FOOTER,'SELECT: next subject');
+  assert.equal(advance(p,3).TOKEN,third.TOKEN);
+  assert.equal(advance(p,4).TOKEN,second.TOKEN);
   const restarted=phone(p.store);restarted.events.ready();
-  assert.equal(restarted.messages.at(-1).BODY,'Second child');
+  assert.equal(restarted.messages.at(-1).TOKEN,second.TOKEN);
+  const next=advance(restarted,1);
+  assert.notEqual(next.TITLE,'Children');assert.equal(next.PAGE_FLAGS,0);
+  assert.equal(advance(restarted,2).TITLE,'Children');
 });
-test('upgrades old saved current page, adds skipped cards, and ignores cached pre-upgrade token',()=>{
+test('short multi-card subject fits in one payload and does not require separate SELECT presses',()=>{
+  const p=phone();
+  const library=C.normalize({Categories:[{name:'Family',subjects:[{name:'Children',cards:[{text:'First'},{text:'Second'},{text:'Third'}]}]}]});
+  p.events.webviewclosed({response:encodeURIComponent(JSON.stringify({library,settings:{}}))});
+  const first=p.messages.at(-1);assert.equal(first.BODY,'First\n\n-----\n\nSecond\n\n-----\n\nThird');assert.equal(first.PAGE_FLAGS,0);
+  assert.equal(advance(p).TITLE,'A moment of peace');
+});
+test('upgrades old saved rotation session and ignores cached pre-upgrade token',()=>{
   const today=new Date(), revision=123, selected=C.list(multi)[2];
-  const old={date:C.dateKey(today),revision,cards:[selected,C.list(multi)[3]],index:0,page:1};
+  const old={version:2,date:C.dateKey(today),revision,cards:[C.list(multi)[3],selected],index:1,page:1};
   const p=phone({'prayer-path-v1':JSON.stringify({library:multi,settings:{mode:'rotation'},revision,session:old})});
   p.events.ready();
-  const first=p.messages.at(-1);assert.equal(first.BODY,C.pages(selected.text)[1]);assert.match(first.STATUS,/Card 1\/3/);
-  p.events.appmessage({payload:{COMMAND:1,TOKEN:old.date+'/123/0/1'}});assert.equal(p.messages.at(-1).TOKEN,first.TOKEN);
-  const seen=new Set();
-  while(p.messages.at(-1).TITLE!=='A moment of peace') {
-    const m=p.messages.at(-1);seen.add(m.BODY);advance(p);
-  }
-  assert.ok(seen.has('First child'));assert.ok(seen.has('Second child'));assert.ok(seen.has('Another prayer'));
-  assert.equal(JSON.parse(p.store['prayer-path-v1']).session.version,2);
+  const first=p.messages.at(-1);assert.equal(first.TITLE,'Children');assert.match(first.BODY,/First child/);assert.match(first.BODY,/Second child/);
+  p.events.appmessage({payload:{COMMAND:1,TOKEN:C.token(old)}});assert.equal(p.messages.at(-1).TOKEN,first.TOKEN);
+  assert.equal(advance(p).TITLE,'A moment of peace');
+  assert.equal(JSON.parse(p.store['prayer-path-v1']).session.version,3);
 });

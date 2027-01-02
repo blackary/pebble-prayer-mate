@@ -96,45 +96,52 @@
     });
     return out;
   }
+  function subjectKey(c) { return c.id.split(':').slice(0, 2).join(':'); }
+  function groupSubjects(cards) {
+    var groups = [], byId = {};
+    cards.forEach(function (c) {
+      var id = subjectKey(c);
+      if (!byId[id]) {
+        byId[id] = {id: id, title: c.title, category: c.category, cards: []};
+        groups.push(byId[id]);
+      }
+      byId[id].cards.push(c);
+    });
+    return groups;
+  }
+  function subjectPages(subject) {
+    // Keep the subject together, with clear separators between individual cards.
+    // AppMessage and the watch's offline cache limit each transmitted chunk.
+    return pages(subject.cards.map(function (c) { return c.text; }).join('\n\n-----\n\n'));
+  }
   function makeSession(library, settings, date, revision) {
-    return {version: 2, date: dateKey(date), revision: revision, cards: daily(library, settings, date), index: 0, page: 0};
+    return {version: 3, date: dateKey(date), revision: revision, subjects: groupSubjects(daily(library, settings, date)), index: 0, page: 0};
   }
   function upgradeSession(old, library, settings, date) {
-    var fresh = makeSession(library, settings, date, old.revision), byId = {}, done = [], remaining = [];
-    fresh.cards.forEach(function (c) { byId[c.id] = c; });
-    // Preserve completed cards, not whole subjects: old sessions contained only one
-    // card from each selected subject, and the missing cards still need to be read.
-    old.cards.slice(0, old.index).forEach(function (c) {
-      if (byId[c.id]) { done.push(byId[c.id]); delete byId[c.id]; }
+    var fresh = makeSession(library, settings, date, old.revision), completed = {}, done = [], remaining = [];
+    // Prior versions tracked cards individually. A subject is complete only if
+    // every selected card was completed. Resume unfinished subjects from the top.
+    array(old.cards).slice(0, old.index).forEach(function (c) { completed[c.id] = true; });
+    fresh.subjects.forEach(function (subject) {
+      if (subject.cards.every(function (c) { return completed[c.id]; })) done.push(subject);
+      else remaining.push(subject);
     });
-    var current = old.cards[old.index];
-    if (current && byId[current.id]) {
-      remaining.push(byId[current.id]); delete byId[current.id];
-      fresh.page = Math.min(old.page || 0, pages(current.text).length - 1);
-    }
-    fresh.cards.forEach(function (c) { if (byId[c.id]) remaining.push(c); });
-    fresh.cards = done.concat(remaining); fresh.index = done.length;
+    fresh.subjects = done.concat(remaining); fresh.index = done.length;
     return fresh;
-  }
-  function subjectKey(c) { return c.id.split(':').slice(0, 2).join(':'); }
-  function cardPosition(s) {
-    var key = subjectKey(s.cards[s.index]), number = 0, total = 0;
-    s.cards.forEach(function (c, i) {
-      if (subjectKey(c) === key) { total++; if (i <= s.index) number++; }
-    });
-    return {number: number, total: total};
   }
   function token(s) { return 'v' + (s.version || 1) + '/' + s.date + '/' + s.revision + '/' + s.index + '/' + s.page; }
   function move(s, command, expected) {
     if (expected !== token(s)) return false;
-    if (command === 1 && s.index < s.cards.length) {
-      if (s.page + 1 < pages(s.cards[s.index].text).length) s.page++;
-      else { s.index++; s.page = 0; }
-    } else if (command === 2) {
-      if (s.page > 0) s.page--;
-      else if (s.index > 0) { s.index--; s.page = pages(s.cards[s.index].text).length - 1; }
+    if (command === 1 && s.index < s.subjects.length) {
+      s.index++; s.page = 0;
+    } else if (command === 2 && s.index > 0) {
+      s.index--; s.page = 0;
+    } else if (command === 3 && s.index < s.subjects.length && s.page + 1 < subjectPages(s.subjects[s.index]).length) {
+      s.page++;
+    } else if (command === 4 && s.page > 0) {
+      s.page--;
     }
     return true;
   }
-  return {normalize: normalize, dateKey: dateKey, pages: pages, cut: cut, bytes: bytes, list: list, daily: daily, makeSession: makeSession, upgradeSession: upgradeSession, cardPosition: cardPosition, subjectKey: subjectKey, token: token, move: move};
+  return {normalize: normalize, dateKey: dateKey, pages: pages, cut: cut, bytes: bytes, list: list, daily: daily, makeSession: makeSession, upgradeSession: upgradeSession, groupSubjects: groupSubjects, subjectPages: subjectPages, subjectKey: subjectKey, token: token, move: move};
 }));
